@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dinosaur & Dragon Virtual Gallery</title>
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.5.4/dist/aframe-extras.min.js"></script>
+  <style>
+    html, body { margin:0; width:100%; height:100%; overflow:hidden; font-family:Arial,sans-serif; }
+    #help { position:fixed; z-index:5; left:12px; top:12px; padding:10px 14px; border-radius:10px;
+      background:rgba(12,20,28,.78); color:#fff; font-size:14px; line-height:1.45; max-width:290px; }
+    #help strong { color:#ffd36b; }
+  </style>
+  <script>
+    AFRAME.registerComponent('fit-model', {
+      schema: { maxSize: {type:'number', default:4.0} },
+      init: function () {
+        this.el.addEventListener('model-loaded', () => {
+          const obj = this.el.object3D;
+          obj.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(obj);
+          if (box.isEmpty()) return;
+
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+
+          const largest = Math.max(size.x, size.y, size.z);
+          if (!largest || !Number.isFinite(largest)) return;
+
+          const currentPosition = obj.position.clone();
+          const scale = this.data.maxSize / largest;
+          obj.scale.setScalar(scale);
+          obj.updateMatrixWorld(true);
+
+          const scaledBox = new THREE.Box3().setFromObject(obj);
+          const scaledCenter = new THREE.Vector3();
+          scaledBox.getCenter(scaledCenter);
+
+          // Convert world-space bounds back into an offset from this entity.
+          obj.position.x += currentPosition.x - scaledCenter.x;
+          obj.position.y += currentPosition.y - scaledBox.min.y;
+          obj.position.z += currentPosition.z - scaledCenter.z;
+          obj.updateMatrixWorld(true);
+
+          this.el.emit('model-fitted', {size: size, scale: scale}, false);
+        });
+        this.el.addEventListener('model-error', (event) => {
+          console.error('Could not load model:', this.el.id, event.detail);
+        });
+      }
+    });
+
+    AFRAME.registerComponent('select-creature', {
+      schema: {
+        model: {type:'string'},
+        audio: {type:'string'},
+        title: {type:'string'}
+      },
+      init: function () {
+        this.el.addEventListener('click', () => {
+          // Resolve targets at click time: their elements are declared later in the HTML.
+          const model = document.querySelector(this.data.model);
+          const audio = document.querySelector(this.data.audio);
+          const info = document.querySelector('#infoText');
+
+          document.querySelectorAll('.creature-model').forEach(el => {
+            el.setAttribute('visible', false);
+          });
+
+          if (model) {
+            model.setAttribute('visible', true);
+            if (info) info.setAttribute('value', this.data.title + ' loading...');
+            if (model.hasLoaded && model.getObject3D('mesh')) {
+              if (info) info.setAttribute('value', this.data.title + ' selected');
+            } else {
+              model.addEventListener('model-loaded', () => {
+                if (model.getAttribute('visible') && info) {
+                  info.setAttribute('value', this.data.title + ' selected');
+                }
+              }, {once:true});
+              model.addEventListener('model-error', () => {
+                if (info) info.setAttribute('value', this.data.title + ' could not load. Check the model file.');
+              }, {once:true});
+            }
+          } else if (info) {
+            info.setAttribute('value', this.data.title + ' model reference not found');
+          }
+
+          document.querySelectorAll('.creature-audio').forEach(a => {
+            a.pause();
+            a.currentTime = 0;
+          });
+
+          if (audio) {
+            const playPromise = audio.play();
+            if (playPromise && playPromise.catch) {
+              playPromise.catch(() => {
+                if (info) info.setAttribute('value', this.data.title + ' selected (sound blocked by browser)');
+              });
+            }
+          }
+        });
+      }
+    });
+  </script>
+</head>
+<body>
+  <div id="help"><strong>Dinosaur & Dragon Gallery</strong><br>Click a creature panel to display its 3D model and play its sound. Use WASD to move and drag to look around.</div>
+  <a-scene background="color: #dce5e8" renderer="colorManagement: true">
+    <a-assets timeout="240000">
+      <a-asset-item id="dragonModel" src="models/dragon.glb"></a-asset-item>
+      <a-asset-item id="apatosaurusModel" src="models/apatosaurus.glb"></a-asset-item>
+      <a-asset-item id="baryonyxModel" src="models/baryonyx.glb"></a-asset-item>
+      <a-asset-item id="utahraptorModel" src="models/utahraptor.glb"></a-asset-item>
+      <a-asset-item id="carnotaurusModel" src="models/carnotaurus.glb"></a-asset-item>
+      <a-asset-item id="ornithocheirusModel" src="models/ornithocheirus.glb"></a-asset-item>
+      <a-asset-item id="spinosaurusModel" src="models/spinosaurus.glb"></a-asset-item>
+      <a-asset-item id="indoraptorModel" src="models/indoraptor.glb"></a-asset-item>
+    </a-assets>
+
+    <a-entity id="rig" position="0 0 5" movement-controls="speed: 0.12">
+      <a-entity camera look-controls wasd-controls cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .clickable; far: 30" position="0 1.6 0"></a-entity>
+      <a-entity laser-controls="hand: left" raycaster="objects: .clickable"></a-entity>
+      <a-entity laser-controls="hand: right" raycaster="objects: .clickable"></a-entity>
+    </a-entity>
+
+    <a-entity light="type: ambient; intensity: 0.85"></a-entity>
+    <a-entity light="type: directional; intensity: 0.9" position="-3 7 4"></a-entity>
+    <a-plane position="0 0 0" rotation="-90 0 0" width="18" height="18" color="#9db38d"></a-plane>
+    <a-plane position="0 3.5 -8" width="18" height="7" color="#f2c6b8"></a-plane>
+    <a-plane position="-9 3.5 0" rotation="0 90 0" width="16" height="7" color="#b68f87"></a-plane>
+    <a-plane position="9 3.5 0" rotation="0 -90 0" width="16" height="7" color="#b68f87"></a-plane>
+    <a-plane position="0 7 0" rotation="90 0 0" width="18" height="18" color="#d7dadd"></a-plane>
+    <a-text value="CLICK A CREATURE TO EXPLORE" position="0 5.7 -7.92" align="center" width="12" color="#713d2d"></a-text>
+    <a-text id="infoText" value="Choose a creature" position="0 5.05 -7.9" align="center" width="10" color="#713d2d"></a-text>
+
+    <!-- Clickable gallery panels -->
+    <a-entity position="0 0 0">
+      <a-plane class="clickable" position="-5.6 4.0 -7.9" width="2.65" height="1.65" color="#315b48" select-creature="model: #dragon3D; audio: #dragonAudio; title: Dragon"></a-plane>
+      <a-text value="DRAGON" position="-5.6 3.95 -7.86" align="center" width="3.1" color="#ffffff" select-creature="model: #dragon3D; audio: #dragonAudio; title: Dragon"></a-text>
+
+      <a-plane class="clickable" position="-1.85 4.0 -7.9" width="2.65" height="1.65" color="#547c55" select-creature="model: #apatosaurus3D; audio: #apatosaurusAudio; title: Apatosaurus"></a-plane>
+      <a-text value="APATOSAURUS" position="-1.85 3.95 -7.86" align="center" width="3.1" color="#ffffff" select-creature="model: #apatosaurus3D; audio: #apatosaurusAudio; title: Apatosaurus"></a-text>
+
+      <a-plane class="clickable" position="1.85 4.0 -7.9" width="2.65" height="1.65" color="#665b43" select-creature="model: #baryonyx3D; audio: #baryonyxAudio; title: Baryonyx"></a-plane>
+      <a-text value="BARYONYX" position="1.85 3.95 -7.86" align="center" width="3.1" color="#ffffff" select-creature="model: #baryonyx3D; audio: #baryonyxAudio; title: Baryonyx"></a-text>
+
+      <a-plane class="clickable" position="5.6 4.0 -7.9" width="2.65" height="1.65" color="#8b5542" select-creature="model: #utahraptor3D; audio: #utahraptorAudio; title: Utahraptor"></a-plane>
+      <a-text value="UTAHRAPTOR" position="5.6 3.95 -7.86" align="center" width="3.1" color="#ffffff" select-creature="model: #utahraptor3D; audio: #utahraptorAudio; title: Utahraptor"></a-text>
+
+      <a-plane class="clickable" position="-5.6 1.65 -7.9" width="2.65" height="1.65" color="#87513c" select-creature="model: #carnotaurus3D; audio: #carnotaurusAudio; title: Carnotaurus"></a-plane>
+      <a-text value="CARNOTAURUS" position="-5.6 1.6 -7.86" align="center" width="3.1" color="#ffffff" select-creature="model: #carnotaurus3D; audio: #carnotaurusAudio; title: Carnotaurus"></a-text>
+
+      <a-plane class="clickable" position="-1.85 1.65 -7.9" width="2.65" height="1.65" color="#4b7180" select-creature="model: #ornithocheirus3D; audio: #ornithocheirusAudio; title: Ornithocheirus"></a-plane>
+      <a-text value="ORNITHOCHEIRUS" position="-1.85 1.6 -7.86" align="center" width="3.1" color="#ffffff" select-creature="model: #ornithocheirus3D; audio: #ornithocheirusAudio; title: Ornithocheirus"></a-text>
+
+      <a-plane class="clickable" position="1.85 1.65 -7.9" width="2.65" height="1.65" color="#426477" select-creature="model: #spinosaurus3D; audio: #spinosaurusAudio; title: Spinosaurus"></a-plane>
+      <a-text value="SPINOSAURUS" position="1.85 1.6 -7.86" align="center" width="3.1" color="#ffffff" select-creature="model: #spinosaurus3D; audio: #spinosaurusAudio; title: Spinosaurus"></a-text>
+
+      <a-plane class="clickable" position="5.6 1.65 -7.9" width="2.65" height="1.65" color="#333d46" select-creature="model: #indoraptor3D; audio: #indoraptorAudio; title: Indoraptor"></a-plane>
+      <a-text value="INDORAPTOR" position="5.6 1.6 -7.86" align="center" width="3.1" color="#ffffff" select-creature="model: #indoraptor3D; audio: #indoraptorAudio; title: Indoraptor"></a-text>
+    </a-entity>
+
+    <!-- Models are loaded once and hidden until selected. -->
+    <a-entity id="dragon3D" class="creature-model" gltf-model="#dragonModel" fit-model="maxSize: 4.0" position="0 0 -1.8" visible="false" animation__turn="property: rotation; to: 0 360 0; dur: 22000; loop: true"></a-entity>
+    <a-entity id="apatosaurus3D" class="creature-model" gltf-model="#apatosaurusModel" fit-model="maxSize: 4.0" position="0 0 -1.8" visible="false" animation__turn="property: rotation; to: 0 360 0; dur: 26000; loop: true"></a-entity>
+    <a-entity id="baryonyx3D" class="creature-model" gltf-model="#baryonyxModel" fit-model="maxSize: 4.0" position="0 0 -1.8" visible="false" animation__turn="property: rotation; to: 0 360 0; dur: 24000; loop: true"></a-entity>
+    <a-entity id="utahraptor3D" class="creature-model" gltf-model="#utahraptorModel" fit-model="maxSize: 4.0" animation-mixer="clip: Action" position="0 0 -1.8" visible="false"></a-entity>
+    <a-entity id="carnotaurus3D" class="creature-model" gltf-model="#carnotaurusModel" fit-model="maxSize: 4.0" position="0 0 -1.8" visible="false" animation__turn="property: rotation; to: 0 360 0; dur: 25000; loop: true"></a-entity>
+    <a-entity id="ornithocheirus3D" class="creature-model" gltf-model="#ornithocheirusModel" fit-model="maxSize: 4.0" animation-mixer="clip: stand" position="0 0 -1.8" visible="false"></a-entity>
+    <a-entity id="spinosaurus3D" class="creature-model" gltf-model="#spinosaurusModel" fit-model="maxSize: 4.0" position="0 0 -1.8" visible="false" animation__turn="property: rotation; to: 0 360 0; dur: 25000; loop: true"></a-entity>
+    <a-entity id="indoraptor3D" class="creature-model" gltf-model="#indoraptorModel" fit-model="maxSize: 4.0" animation-mixer="clip: Armature|idle" position="0 0 -1.8" visible="false"></a-entity>
+  </a-scene>
+
+  <audio id="dragonAudio" class="creature-audio" src="audio/dragon.wav" preload="auto"></audio>
+  <audio id="apatosaurusAudio" class="creature-audio" src="audio/apatosaurus.wav" preload="auto"></audio>
+  <audio id="baryonyxAudio" class="creature-audio" src="audio/baryonyx.wav" preload="auto"></audio>
+  <audio id="utahraptorAudio" class="creature-audio" src="audio/utahraptor.wav" preload="auto"></audio>
+  <audio id="carnotaurusAudio" class="creature-audio" src="audio/carnotaurus.wav" preload="auto"></audio>
+  <audio id="ornithocheirusAudio" class="creature-audio" src="audio/ornithocheirus.wav" preload="auto"></audio>
+  <audio id="spinosaurusAudio" class="creature-audio" src="audio/spinosaurus.wav" preload="auto"></audio>
+  <audio id="indoraptorAudio" class="creature-audio" src="audio/indoraptor.wav" preload="auto"></audio>
+</body>
+</html>
